@@ -1,0 +1,178 @@
+### 密钥协商协议 API 测试
+### 使用 VS Code REST Client 插件或 IntelliJ HTTP Client 执行
+
+### 前置条件：
+### 1. 启动 Redis 服务
+### 2. 生成证书（运行 src/main/resources/certs/generate-certs.bat 或 .sh）
+### 3. 启动应用: mvn spring-boot:run
+
+### ============================================
+### 【推荐】一键执行完整密钥协商流程
+### ============================================
+POST http://localhost:8080/api/key-agreement/execute
+Content-Type: application/json
+
+### 响应示例：
+### {
+###   "sessionId": "uuid",
+###   "status": "ACTIVE",
+###   "message": "密钥协商完成，会话已激活",
+###   "encryptionKey": "Base64(加密密钥)",
+###   "macKey": "Base64(MAC密钥)",
+###   "iv": "Base64(IV)"
+### }
+
+### ============================================
+### 【推荐】一键执行完整流程并测试加密解密
+### ============================================
+POST http://localhost:8080/api/key-agreement/execute-with-test
+Content-Type: application/json
+
+### 响应示例：
+### {
+###   "sessionId": "uuid",
+###   "status": "SUCCESS",
+###   "message": "密钥协商和加密测试全部成功",
+###   "originalText": "Hello, Key Agreement!",
+###   "decryptedText": "Hello, Key Agreement!",
+###   "testPassed": true,
+###   "encryptionKey": "Base64(加密密钥)"
+### }
+
+### ============================================
+### 以下是分步骤测试（用于调试或自定义流程）
+### ============================================
+
+### ============================================
+### 步骤1：发起协商 (节点1)
+### ============================================
+POST http://localhost:8080/api/initiator/step1
+Content-Type: application/json
+
+### 响应示例：
+### {
+###   "cert": "Base64编码的证书",
+###   "payload": {
+###     "nonce": "Base64编码的Nonce_A",
+###     "timestamp": 1234567890,
+###     "sessionId": "uuid"
+###   },
+###   "signature": "Base64编码的签名"
+### }
+
+### ============================================
+### 步骤2：响应协商 (节点2)
+### 将步骤1的响应作为请求体
+### ============================================
+POST http://localhost:8080/api/responder/step2
+Content-Type: application/json
+
+{
+  "cert": "{{step1_cert}}",
+  "payload": {
+    "nonce": "{{step1_nonce}}",
+    "timestamp": {{step1_timestamp}},
+    "sessionId": "{{step1_sessionId}}"
+  },
+  "signature": "{{step1_signature}}"
+}
+
+### 响应示例：
+### {
+###   "cert": "Base64编码的证书",
+###   "payload": {
+###     "nonce_a": "Base64编码的Nonce_A",
+###     "nonce_b": "Base64编码的Nonce_B",
+###     "timestamp": 1234567890,
+###     "sessionId": "uuid"
+###   },
+###   "signature": "Base64编码的签名"
+### }
+
+### ============================================
+### 步骤3：验证响应并派生密钥 (节点1)
+### 将步骤2的响应作为请求体
+### ============================================
+POST http://localhost:8080/api/initiator/step3
+Content-Type: application/json
+
+{
+  "cert": "{{step2_cert}}",
+  "payload": {
+    "nonceA": "{{step2_nonceA}}",
+    "nonceB": "{{step2_nonceB}}",
+    "timestamp": {{step2_timestamp}},
+    "sessionId": "{{step2_sessionId}}"
+  },
+  "signature": "{{step2_signature}}"
+}
+
+### ============================================
+### 步骤4：发送密钥确认 (节点1 -> 节点2)
+### ============================================
+POST http://localhost:8080/api/initiator/step4/confirm
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "mac": "{{macA}}",
+  "confirmId": "confirm_A"
+}
+
+### ============================================
+### 步骤4：验证MAC并响应 (节点2)
+### ============================================
+POST http://localhost:8080/api/responder/step4/verify
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "mac": "{{macA}}",
+  "confirmId": "confirm_A"
+}
+
+### ============================================
+### 步骤4：验证节点2的确认 (节点1)
+### ============================================
+POST http://localhost:8080/api/initiator/step4/verify
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "mac": "{{macB}}",
+  "confirmId": "confirm_B"
+}
+
+### ============================================
+### 步骤5：加密数据
+### ============================================
+POST http://localhost:8080/api/session/encrypt
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "plaintext": "SGVsbG8gV29ybGQh"  // Base64编码的 "Hello World!"
+}
+
+### ============================================
+### 步骤5：解密数据
+### ============================================
+POST http://localhost:8080/api/session/decrypt
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}",
+  "seq": 1,
+  "ciphertext": "{{encrypted_data}}",
+  "tag": "{{auth_tag}}"
+}
+
+### ============================================
+### 步骤6：结束会话
+### ============================================
+POST http://localhost:8080/api/session/close
+Content-Type: application/json
+
+{
+  "sessionId": "{{sessionId}}"
+}

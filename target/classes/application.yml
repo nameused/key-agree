@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: key-agreement
+  
+  data:
+    redis:
+      host: 192.168.2.190
+      port: 6379
+      database: 7
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+key-agreement:
+  crypto:
+    t-max-seconds: 600          # 时效检查最大时间差（秒）
+    nonce-length: 32            # Nonce长度（字节）
+    session-ttl-multiplier: 2   # 会话TTL倍数
+    hkdf-info: "KeyAgreement-RS-SIG v1"  # HKDF协议标识
+  
+  certificate:
+    initiator:
+      keystore-path: classpath:certs/initiator.jks
+      keystore-password: changeit
+      alias: initiator
+    responder:
+      keystore-path: classpath:certs/responder.jks
+      keystore-password: changeit
+      alias: responder
+    truststore:
+      path: classpath:certs/truststore.jks
+      password: changeit
+
+logging:
+  level:
+    com.keyagree: DEBUG
